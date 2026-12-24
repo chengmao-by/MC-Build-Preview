@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcbp.schema.json",
+  "title": "MC 建筑图纸 (mcbp v1)",
+  "description": "MC 建筑预览器读取的图纸格式，详见 FORMAT.md。",
+  "type": "object",
+  "required": ["format", "version"],
+  "anyOf": [{ "required": ["layers"] }, { "required": ["fills"] }, { "required": ["blocks"] }],
+  "additionalProperties": false,
+  "$defs": {
+    "vec3": { "type": "array", "items": { "type": "integer", "minimum": -4096, "maximum": 4096 }, "minItems": 3, "maxItems": 3 },
+    "blockId": {
+      "type": "string",
+      "pattern": "^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+(?:\\[[a-z0-9_]+=[a-z0-9_]+(?:,[a-z0-9_]+=[a-z0-9_]+)*\\])?$",
+      "description": "方块 ID，可带状态，如 minecraft:oak_stairs[facing=north,half=bottom]；省略命名空间时视为 minecraft"
+    },
+    "blockSpec": {
+      "oneOf": [
+        { "$ref": "#/$defs/blockId" },
+        {
+          "type": "object",
+          "required": ["block"],
+          "additionalProperties": false,
+          "properties": {
+            "block": { "$ref": "#/$defs/blockId" },
+            "name": { "type": "string", "description": "材料清单中显示的名称，如 橡木木板" },
+            "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "覆盖预览颜色" }
+          }
+        }
+      ]
+    },
+    "blockRef": {
+      "description": "方块 ID 或 palette 中定义的单个字符",
+      "oneOf": [{ "$ref": "#/$defs/blockSpec" }, { "type": "string", "minLength": 1, "maxLength": 2 }]
+    },
+    "box": {
+      "type": "object",
+      "required": ["from", "to"],
+      "additionalProperties": false,
+      "properties": { "from": { "$ref": "#/$defs/vec3" }, "to": { "$ref": "#/$defs/vec3" } }
+    }
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "const": "mcbp" },
+    "version": { "const": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "author": { "type": "string" },
+    "meta": { "type": "object", "description": "自由附加信息，预览器不读取" },
+    "palette": {
+      "type": "object",
+      "description": "单字符 → 方块。\".\" 与空格保留为留空",
+      "propertyNames": { "minLength": 1, "maxLength": 2, "not": { "enum": [".", " "] } },
+      "additionalProperties": { "$ref": "#/$defs/blockSpec" }
+    },
+    "layers": {
+      "type": "array",
+      "description": "layers[y][z] 为一行字符串，第 x 个字符对应 (x, y, z)，y 从 0 起自下而上",
+      "items": { "type": "array", "items": { "type": "string" } }
+    },
+    "fills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "block"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "$ref": "#/$defs/vec3" },
+          "to": { "$ref": "#/$defs/vec3" },
+          "block": { "$ref": "#/$defs/blockRef" },
+          "hollow": { "type": "boolean", "description": "true 时只填外壳" }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["pos", "block"],
+            "additionalProperties": false,
+            "properties": { "pos": { "$ref": "#/$defs/vec3" }, "block": { "$ref": "#/$defs/blockRef" } }
+          },
+          {
+            "type": "array",
+            "prefixItems": [{ "type": "integer" }, { "type": "integer" }, { "type": "integer" }, { "$ref": "#/$defs/blockRef" }],
+            "minItems": 4,
+            "maxItems": 4
+          }
+        ]
+      }
+    },
+    "parts": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": ["name", "boxes"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "note": { "type": "string" },
+          "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "boxes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/box" } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "$schema": "../docs/mcbp.schema.json",
+  "format": "mcbp",
+  "version": 1,
+  "name": "橡木小屋",
+  "description": "9×7 的双室小屋：西侧客厅，东侧卧室，云杉双坡屋顶，南侧正门与前院。",
+  "author": "示例",
+  "palette": {
+    "#": { "block": "minecraft:cobblestone", "name": "圆石" },
+    "P": { "block": "minecraft:oak_planks", "name": "橡木木板" },
+    "L": { "block": "minecraft:oak_log", "name": "橡木原木" },
+    "G": { "block": "minecraft:glass_pane", "name": "玻璃板" },
+    "D": { "block": "minecraft:oak_door[facing=north,half=lower]", "name": "橡木门" },
+    "U": { "block": "minecraft:oak_door[facing=north,half=upper]", "name": "橡木门（上半）" },
+    "B": { "block": "minecraft:red_bed[facing=north,part=head]", "name": "红色床" },
+    "b": { "block": "minecraft:red_bed[facing=north,part=foot]", "name": "红色床（床尾）" },
+    "F": { "block": "minecraft:furnace[facing=south]", "name": "熔炉" },
+    "C": { "block": "minecraft:crafting_table", "name": "工作台" },
+    "H": { "block": "minecraft:chest[facing=west]", "name": "箱子" },
+    "c": { "block": "minecraft:white_carpet", "name": "白色地毯" },
+    "l": { "block": "minecraft:lantern[hanging=true]", "name": "灯笼" },
+    "N": { "block": "minecraft:spruce_stairs[facing=south]", "name": "云杉楼梯" },
+    "S": { "block": "minecraft:spruce_stairs[facing=north]", "name": "云杉楼梯" },
+    "s": { "block": "minecraft:spruce_slab[type=bottom]", "name": "云杉台阶" }
+  },
+  "fills": [
+    { "from": [0, 0, 7], "to": [8, 0, 9], "block": "minecraft:grass_block" }
+  ],
+  "layers": [
+    [
+      "#########",
+      "#########",
+      "#########",
+      "#########",
+      "#########",
+      "#########",
+      "#########"
+    ],
+    [
+      "LPPPLPPPL",
+      "PF..P.cBP",
+      "P...P.cbP",
+      "PC.....HP",
+      "P...P...P",
+      "P...P...P",
+      "LPDPLPPPL"
+    ],
+    [
+      "LPGPLPGPL",
+      "P...P...P",
+      "G...P...G",
+      "P.......P",
+      "G...P...G",
+      "P...P...P",
+      "LPUPLPGPL"
+    ],
+    [
+      "LPPPLPPPL",
+      "P...P...P",
+      "P...P...P",
+      "P.l.P.l.P",
+      "P...P...P",
+      "P...P...P",
+      "LPPPLPPPL"
+    ],
+    [
+      "NNNNNNNNN",
+      "PPPPPPPPP",
+      "PPPPPPPPP",
+      "PPPPPPPPP",
+      "PPPPPPPPP",
+      "PPPPPPPPP",
+      "SSSSSSSSS"
+    ],
+    [
+      ".........",
+      "NNNNNNNNN",
+      "P.......P",
+      "P.......P",
+      "P.......P",
+      "SSSSSSSSS",
+      "........."
+    ],
+    [
+      ".........",
+      ".........",
+      "NNNNNNNNN",
+      "sssssssss",
+      "SSSSSSSSS",
+      ".........",
+      "........."
+    ]
+  ],
+  "blocks": [
+    { "pos": [2, 0, 7], "block": "minecraft:dirt_path" },
+    { "pos": [2, 0, 8], "block": "minecraft:dirt_path" },
+    { "pos": [2, 0, 9], "block": "minecraft:dirt_path" },
+    { "pos": [0, 1, 7], "block": "minecraft:poppy" },
+    [6, 1, 8, "minecraft:dandelion"],
+    [8, 1, 7, "minecraft:oak_fence"],
+    [8, 1, 8, "minecraft:oak_fence"],
+    [8, 1, 9, "minecraft:oak_fence"],
+    [8, 2, 9, "minecraft:lantern"]
+  ],
+  "parts": [
+    { "id": "foundation", "name": "地基", "boxes": [{ "from": [0, 0, 0], "to": [8, 0, 6] }], "note": "圆石铺满 9×7" },
+    { "id": "living", "name": "客厅", "boxes": [{ "from": [0, 0, 0], "to": [4, 3, 6] }], "note": "熔炉靠北墙，工作台靠西墙" },
+    { "id": "bedroom", "name": "卧室", "boxes": [{ "from": [4, 0, 0], "to": [8, 3, 6] }], "note": "床头朝北，箱子靠东墙，门洞在隔墙中部" },
+    { "id": "south_wall", "name": "南墙（正门）", "boxes": [{ "from": [0, 1, 6], "to": [8, 3, 6] }] },
+    { "id": "partition", "name": "隔墙", "boxes": [{ "from": [4, 1, 0], "to": [4, 3, 6] }] },
+    { "id": "roof", "name": "屋顶", "boxes": [{ "from": [0, 4, 0], "to": [8, 6, 6] }], "note": "楼梯高的一侧朝向屋脊" },
+    { "id": "yard", "name": "前院", "boxes": [{ "from": [0, 0, 7], "to": [8, 2, 9] }] }
+  ]
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>MC 建筑预览器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" tabindex="-1"></canvas>
+
+<header id="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24"><path d="M12 2 21 7 12 12 3 7z" fill="#7cc46b"/><path d="M3 7 12 12v10L3 17z" fill="#6b4f2e"/><path d="M21 7 12 12v10l9-5z" fill="#8a6a40"/></svg>
+    <span id="title">MC 建筑预览器</span>
+    <span id="meta"></span>
+  </div>
+  <div class="actions">
+    <button id="btnLib" class="icon" title="建筑库"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></button>
+    <button id="btnPack" class="icon" title="材质包 (支持原版 .jar 与外置 .zip)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
+    <button id="btnFrame" class="icon hidden" title="复位视角 (R)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="btnReload" class="icon hidden" title="重新加载 (F5)"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+    <button id="btnOpen" class="icon" title="打开图纸 (Ctrl+O)"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+  </div>
+</header>
+
+<aside id="left" class="panel hidden">
+  <section>
+    <h3>逐层</h3>
+    <div class="seg" id="segMode"><button data-v="all">全部</button><button data-v="upto">累计</button><button data-v="single">单层</button></div>
+    <div class="seg" id="segAxis"><button data-v="x">X</button><button data-v="y">Y</button><button data-v="z">Z</button></div>
+    <div class="slider-row">
+      <button class="icon sm" id="layerDown" title="上一层 (↓)">−</button>
+      <input type="range" id="layer" min="0" max="0" value="0">
+      <button class="icon sm" id="layerUp" title="下一层 (↑)">+</button>
+    </div>
+    <div class="layer-label"><span id="layerLabel">全部</span><span id="layerIdx" class="muted"></span></div>
+  </section>
+  <section id="partsSec">
+    <h3>部分</h3>
+    <ul id="parts"></ul>
+    <p id="partNote" class="note"></p>
+  </section>
+  <section>
+    <h3>显示</h3>
+    <div class="toggles">
+      <label><input type="checkbox" id="optGhost" checked><span>虚影</span></label>
+      <label><input type="checkbox" id="optGrid" checked><span>网格</span></label>
+      <label><input type="checkbox" id="optOrtho"><span>正交</span></label>
+      <label title="轻量级光影（体素AO + 太阳软阴影 + 冷暖天光，低开销）"><input type="checkbox" id="optShader"><span>光影</span></label>
+    </div>
+    <div class="seg" id="segView"><button data-v="iso">等轴</button><button data-v="top">顶</button><button data-v="front">前</button><button data-v="side">侧</button></div>
+  </section>
+</aside>
+
+<aside id="right" class="panel hidden">
+  <h3><span>材料</span><span id="matTotal"></span></h3>
+  <ul id="mats"></ul>
+</aside>
+
+<div id="hover" class="chip hidden"></div>
+<div id="toast" class="chip hidden"></div>
+<div id="hint" class="hidden">左键旋转 · 右键平移 · 滚轮缩放 · ↑↓ 切层 · X/Y/Z 切轴</div>
+
+<div id="empty">
+  <div class="empty-card">
+    <svg class="cube" viewBox="0 0 24 24"><path d="M12 2 21 7 12 12 3 7z" fill="#7cc46b"/><path d="M3 7 12 12v10L3 17z" fill="#6b4f2e"/><path d="M21 7 12 12v10l9-5z" fill="#8a6a40"/></svg>
+    <h1>拖入建筑文件</h1>
+    <p>支持 .litematic 投影与 .mcbp.json 图纸，也可拖入材质包 .zip / .jar</p>
+    <button class="btn" id="btnOpen2">打开文件</button>
+  </div>
+</div>
+
+<div id="libPop" class="panel pop hidden">
+  <div class="pop-head">
+    <b>建筑库</b>
+    <span id="libCount" class="muted"></span>
+    <button class="icon sm" id="libClose" title="关闭">×</button>
+  </div>
+  <ul id="libList"></ul>
+  <div class="pack-btns">
+    <button class="btn ghost" id="libImport">导入建筑</button>
+    <button class="btn ghost hidden" id="libSaveCur">存入当前</button>
+    <button class="btn ghost" id="libOpenDir">打开目录</button>
+  </div>
+</div>
+
+<div id="packPop" class="panel pop hidden">
+  <div class="pop-head">
+    <b>材质包</b>
+    <span id="packStat" class="muted"></span>
+    <button class="icon sm" id="packClose" title="关闭">×</button>
+  </div>
+  <p class="pack-hint">上方优先覆盖下方；建议底部放原版 .jar，上方叠加外置材质包。</p>
+  <ul id="packList"></ul>
+  <div class="pack-btns">
+    <button class="btn ghost" id="packAddFile">导入 .zip / .jar</button>
+    <button class="btn ghost" id="packAddDir">导入文件夹</button>
+    <button class="btn ghost" id="packScan">查找本机原版</button>
+  </div>
+  <div id="scanBox" class="hidden">
+    <h3>本机发现的原版客户端</h3>
+    <ul id="scanList"></ul>
+  </div>
+</div>
+
+<div id="drop" class="hidden"><div>松开以打开图纸或加载材质包</div></div>
+
+<div id="msgs" class="panel hidden">
+  <div class="msg-head">
+    <b id="msgTitle"></b>
+    <button class="btn ghost" id="msgCopy" title="复制全部信息，可直接发给 AI 修正">复制</button>
+    <button class="icon sm" id="msgClose" title="关闭">×</button>
+  </div>
+  <ul id="msgList"></ul>
+</div>
+
+<input type="file" id="file" accept=".json,.mcbp" hidden>
+<script src="blocks.js"></script>
+<script src="loader.js"></script>
+<script src="viewer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
