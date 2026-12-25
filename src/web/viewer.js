@@ -189,6 +189,74 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       this.vert(n, a, c, pn, a1, c1, w, h, w, h, r, g, b, al, s, tile, uv2[0], uv2[1], ao[2]);
       this.vert(n, a, c, pn, a0, c1, 0, h, w, h, r, g, b, al, s, tile, uv3[0], uv3[1], ao[3]);
     }
+    /** 交叉十字面（草、花、作物、树苗、蘑菇、蜘蛛网等） */
+    cross(base, r, g, b, al, tile) {
+      this.reserve(8);
+      const x0 = base[0] + 0.146, x1 = base[0] + 0.854;
+      const y0 = base[1], y1 = base[1] + 1.0;
+      const z0 = base[2] + 0.146, z1 = base[2] + 0.854;
+      const pushV = (px, py, pz, tu, tv) => {
+        const i = this.n++, p = i * 3, q = i * 4, t2 = i * 2;
+        this.pos[p] = px; this.pos[p + 1] = py; this.pos[p + 2] = pz;
+        this.uv[q] = tu * 255 | 0; this.uv[q + 1] = tv * 255 | 0; this.uv[q + 2] = 255; this.uv[q + 3] = 255;
+        this.col[q] = r; this.col[q + 1] = g; this.col[q + 2] = b; this.col[q + 3] = al;
+        this.nrm[q] = 0; this.nrm[q + 1] = 127; this.nrm[q + 2] = 0; this.nrm[q + 3] = 127;
+        this.tile[q] = tile[0]; this.tile[q + 1] = tile[1]; this.tile[q + 2] = tile[2]; this.tile[q + 3] = tile[3];
+        this.tuv[t2] = tu * 255 | 0; this.tuv[t2 + 1] = tv * 255 | 0;
+      };
+      // 对角面 1
+      pushV(x0, y0, z0, 0, 1); pushV(x1, y0, z1, 1, 1); pushV(x1, y1, z1, 1, 0); pushV(x0, y1, z0, 0, 0);
+      // 对角面 2
+      pushV(x0, y0, z1, 0, 1); pushV(x1, y0, z0, 1, 1); pushV(x1, y1, z0, 1, 0); pushV(x0, y1, z1, 0, 0);
+    }
+    /** 渲染真实 Minecraft 模型元素的一个面（含精确子区域 UV、贴图旋转与任意轴元素旋转） */
+    elemFace(base, f3, t3, fi, ef, rot) {
+      this.reserve(4);
+      const [x0, y0, z0] = f3, [x1, y1, z1] = t3;
+      let pts;
+      let nx = 0, ny = 0, nz = 0;
+      switch (fi) {
+        case 0: pts = [[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]]; nx = 1; break;  // +X east
+        case 1: pts = [[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]]; nx = -1; break; // -X west
+        case 2: pts = [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]; ny = 1; break;  // +Y up
+        case 3: pts = [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]]; ny = -1; break; // -Y down
+        case 4: pts = [[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]]; nz = 1; break;  // +Z south
+        default: pts = [[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]]; nz = -1; break; // -Z north
+      }
+      if (rot) {
+        const [ox, oy, oz, ax, ang] = rot;
+        const c = Math.cos(ang), sn = Math.sin(ang);
+        const rotV = p => {
+          let px = p[0] - ox, py = p[1] - oy, pz = p[2] - oz;
+          if (ax === 0) { const y = py * c - pz * sn, z = py * sn + pz * c; py = y; pz = z; }
+          else if (ax === 1) { const x = px * c + pz * sn, z = -px * sn + pz * c; px = x; pz = z; }
+          else { const x = px * c - py * sn, y = px * sn + py * c; px = x; py = y; }
+          return [px + ox, py + oy, pz + oz];
+        };
+        pts = pts.map(rotV);
+        const rn = rotV([nx + ox, ny + oy, nz + oz]);
+        nx = rn[0] - ox; ny = rn[1] - oy; nz = rn[2] - oz;
+      }
+      const u0 = ef[4], v0 = ef[5], u1 = ef[6], v1 = ef[7];
+      const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+      const shift = (((ef[12] || 0) / 90) | 0) & 3;
+      const r = Math.round(ef[8] * 255), g = Math.round(ef[9] * 255), b = Math.round(ef[10] * 255);
+      const al = ef[11] === 2 ? 190 : 255;
+      const inx = Math.max(-127, Math.min(127, Math.round(nx * 127)));
+      const iny = Math.max(-127, Math.min(127, Math.round(ny * 127)));
+      const inz = Math.max(-127, Math.min(127, Math.round(nz * 127)));
+      for (let k = 0; k < 4; k++) {
+        const i = this.n++, p = i * 3, q = i * 4, t2 = i * 2;
+        const pt = pts[k], uv = uvs[(k + shift) & 3];
+        this.pos[p] = base[0] + pt[0]; this.pos[p + 1] = base[1] + pt[1]; this.pos[p + 2] = base[2] + pt[2];
+        this.uv[q] = 128; this.uv[q + 1] = 128; this.uv[q + 2] = 255; this.uv[q + 3] = 255;
+        this.col[q] = r; this.col[q + 1] = g; this.col[q + 2] = b; this.col[q + 3] = al;
+        this.nrm[q] = inx; this.nrm[q + 1] = iny; this.nrm[q + 2] = inz; this.nrm[q + 3] = 127;
+        this.tile[q] = ef[0]; this.tile[q + 1] = ef[1]; this.tile[q + 2] = ef[2]; this.tile[q + 3] = ef[3];
+        this.tuv[t2] = Math.max(0, Math.min(255, Math.round(uv[0] * 255)));
+        this.tuv[t2 + 1] = Math.max(0, Math.min(255, Math.round(uv[1] * 255)));
+      }
+    }
   }
 
   class Mesh {
@@ -282,7 +350,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         lvp: gl.getUniformLocation(this.lprog, 'uVP'),
       };
       this.solid = new Mesh(gl); this.trans = new Mesh(gl); this.ghost = new Mesh(gl);
-      this.gridLines = new Lines(gl); this.overlay = new Lines(gl); this.hoverLines = new Lines(gl);
+      this.gridLines = new Lines(gl); this.overlay = new Lines(gl); this.hoverLines = new Lines(gl); this.measureLines = new Lines(gl);
 
       // 纹理图集
       this.atlasTex = gl.createTexture();
@@ -292,7 +360,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.hasAtlas = false; this.atlasFaces = null;
+      this.hasAtlas = false; this.atlasFaces = null; this.atlasElems = null;
 
       // 轻量级缓存太阳阴影贴图（仅在模型/切层变化时渲染一次，旋转视角零开销）
       this.shadowSize = 1024;
@@ -313,25 +381,27 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       this.shadowDirty = true;
 
       this.fov = 40 * Math.PI / 180; this.yaw = VIEWS.iso[0]; this.pitch = VIEWS.iso[1]; this.dist = 30; this.target = [0, 0, 0]; this.radius = 10;
-      this.ortho = false; this.showGrid = true; this.model = null; this.vis = null; this.region = null; this.hover = null; this.onHover = null;
-      this._raf = 0;
+      this.fly = false; this.eye = [0, 10, 30]; this.flyYaw = 0; this.flyPitch = -0.3; this.flySpeed = 12;
+      this.ortho = false; this.showGrid = true; this.explode = 0; this.measureMode = false; this.measurePts = [];
+      this.model = null; this.vis = null; this.region = null; this.hover = null; this.onHover = null; this.onMeasure = null;
+      this._raf = 0; this._keys = new Set(); this._lastT = 0;
       this._input();
       new ResizeObserver(() => this.request()).observe(canvas);
     }
 
     request() { if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; this._render(); }); }
 
-    setAtlas(img, faces) {
+    setAtlas(img, faces, elements) {
       const gl = this.gl;
-      if (!img || !faces) {
-        this.hasAtlas = false; this.atlasFaces = null;
+      if (!img || (!faces && !elements)) {
+        this.hasAtlas = false; this.atlasFaces = null; this.atlasElems = null;
       } else {
         gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-        this.hasAtlas = true; this.atlasFaces = faces;
+        this.hasAtlas = true; this.atlasFaces = faces || null; this.atlasElems = elements || null;
       }
       this.shadowDirty = true;
       if (this.model && this.vis) this._rebuild();
@@ -341,6 +411,37 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     setShader(on) {
       this.shaderOn = !!on;
       if (this.shaderOn) this.shadowDirty = true;
+      this.request();
+    }
+
+    setFly(on) {
+      on = !!on;
+      if (this.fly === on) return;
+      if (on) {
+        const cp = Math.cos(this.pitch);
+        this.eye = [
+          this.target[0] + this.dist * cp * Math.sin(this.yaw),
+          this.target[1] + this.dist * Math.sin(this.pitch),
+          this.target[2] + this.dist * cp * Math.cos(this.yaw),
+        ];
+        // 从 eye 看向 target 的方向角
+        const dx = this.target[0] - this.eye[0], dy = this.target[1] - this.eye[1], dz = this.target[2] - this.eye[2];
+        const l = Math.max(1e-5, Math.hypot(dx, dy, dz));
+        this.flyYaw = Math.atan2(dx, dz);
+        this.flyPitch = Math.max(-1.55, Math.min(1.55, Math.asin(dy / l)));
+        this.flySpeed = Math.max(6, Math.min(40, this.radius * 0.6));
+      } else {
+        // 切回轨道模式：保持当前观察方向，将目标点放在视线前方
+        const d = Math.max(4, Math.min(this.dist, this.radius * 2.5));
+        const cp = Math.cos(this.flyPitch);
+        const fx = cp * Math.sin(this.flyYaw), fy = Math.sin(this.flyPitch), fz = cp * Math.cos(this.flyYaw);
+        this.target = [this.eye[0] + fx * d, this.eye[1] + fy * d, this.eye[2] + fz * d];
+        this.dist = d;
+        this.yaw = Math.atan2(-fx, -fz);
+        this.pitch = Math.max(-1.5697, Math.min(1.5697, Math.asin(-fy)));
+      }
+      this.fly = on;
+      this._keys.clear();
       this.request();
     }
 
@@ -360,7 +461,34 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     setRegion(box) { this.region = box; this._overlay(); this.request(); }
     setGrid(on) { this.showGrid = on; this.request(); }
     setOrtho(on) { this.ortho = on; this.request(); }
-    setView(name) { const v = VIEWS[name]; if (v) { this.yaw = v[0]; this.pitch = v[1]; this.request(); } }
+    setExplode(gap) {
+      this.explode = Math.max(0, Math.min(2, +gap || 0));
+      if (this.model && this.vis) this._rebuild();
+      this._updateMeasureLines();
+      this.request();
+    }
+    setMeasureMode(on) {
+      this.measureMode = !!on;
+      if (!on) { this.measurePts = []; this._updateMeasureLines(); if (this.onMeasure) this.onMeasure(null, null); }
+      this.request();
+    }
+    _updateMeasureLines() {
+      const L = new LineList(), pts = this.measurePts, ex = this.explode;
+      const boxAt = (p, col) => { const y = p.y * (1 + ex), e = 0.015; L.box([p.x - e, y - e, p.z - e, p.x + 1 + e, y + 1 + e, p.z + 1 + e], col); };
+      if (pts[0]) boxAt(pts[0], [90, 210, 255, 240]);
+      if (pts[1]) {
+        boxAt(pts[1], [124, 235, 120, 240]);
+        L.seg([pts[0].x + 0.5, pts[0].y * (1 + ex) + 0.5, pts[0].z + 0.5], [pts[1].x + 0.5, pts[1].y * (1 + ex) + 0.5, pts[1].z + 0.5], [255, 225, 95, 245]);
+      }
+      this.measureLines.set(L);
+    }
+    setView(name) {
+      const v = VIEWS[name];
+      if (!v) return;
+      if (this.fly) this.setFly(false);
+      this.yaw = v[0]; this.pitch = v[1];
+      this.request();
+    }
     frame(b) {
       const m = this.model; if (!m) return;
       b = b || [0, 0, 0, m.W, m.H, m.D];
@@ -368,6 +496,13 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       const r = Math.max(1, 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]));
       const asp = Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
       this.dist = r / Math.sin(this.fov / 2) * (asp < 1 ? 1 / asp : 1) * 1.08;
+      if (this.fly) {
+        const cp = Math.cos(this.pitch);
+        this.eye = [this.target[0] + this.dist * cp * Math.sin(this.yaw), this.target[1] + this.dist * Math.sin(this.pitch), this.target[2] + this.dist * cp * Math.cos(this.yaw)];
+        const dx = this.target[0] - this.eye[0], dy = this.target[1] - this.eye[1], dz = this.target[2] - this.eye[2];
+        const l = Math.max(1e-5, Math.hypot(dx, dy, dz));
+        this.flyYaw = Math.atan2(dx, dz); this.flyPitch = Math.max(-1.55, Math.min(1.55, Math.asin(dy / l)));
+      }
       this.request();
     }
 
@@ -390,6 +525,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     }
 
     _isOpaqueFull(t) {
+      if (this.hasAtlas && this.atlasElems && this.atlasElems[t.display]) return false;
       if (!t.full) return false;
       if (this.hasAtlas && this.atlasFaces && this.atlasFaces[t.display]) {
         const f0 = this.atlasFaces[t.display][0];
@@ -419,28 +555,48 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
 
     _rebuild() {
       const m = this.model, vis = this.vis; if (!m || !vis) return;
-      const { W, H, D, grid, types, filled } = m, WD = W * D;
+      const { W, H, D, grid, types, filled } = m, WD = W * D, ex = this.explode;
       const S = new Builder(), T = new Builder(), G = new Builder();
       const base = [0, 0, 0];
       for (let k = 0; k < filled.length; k++) {
         const i = filled[k], v = vis[i];
         if (!v) continue;
         const x = i % W, z = ((i / W) | 0) % D, y = (i / WD) | 0;
-        base[0] = x; base[1] = y; base[2] = z;
+        base[0] = x; base[1] = y * (1 + ex); base[2] = z;
         if (v === 2) {
           for (let fi = 0; fi < 6; fi++) {
             const [n, s] = FACES[fi];
-            const nx = x + (n === 0 ? s : 0), ny = y + (n === 1 ? s : 0), nz = z + (n === 2 ? s : 0);
-            if (nx >= 0 && ny >= 0 && nz >= 0 && nx < W && ny < H && nz < D && vis[nx + W * (nz + D * ny)]) continue;
+            if (!(ex > 0 && n === 1)) {
+              const nx = x + (n === 0 ? s : 0), ny = y + (n === 1 ? s : 0), nz = z + (n === 2 ? s : 0);
+              if (nx >= 0 && ny >= 0 && nz >= 0 && nx < W && ny < H && nz < D && vis[nx + W * (nz + D * ny)]) continue;
+            }
             G.face(base, FULL[0], n, s, 0, 0, 0, 255, NO_TILE, FULL_AO);
           }
           continue;
         }
         const t = types[grid[i] - 1];
+        const elems = this.hasAtlas && this.atlasElems ? this.atlasElems[t.display] : null;
+        if (elems && elems.length) {
+          for (const el of elems) {
+            for (let fi = 0; fi < 6; fi++) {
+              const ef = el.Faces ? el.Faces[fi] : el.faces[fi];
+              if (!ef || ef.length < 13) continue;
+              const out = ef[11] === 2 ? T : S;
+              out.elemFace(base, el.From || el.from, el.To || el.to, fi, ef, el.Rot || el.rot);
+            }
+          }
+          continue;
+        }
+        if (t.cross) {
+          const tf = this._faceInfo(t, 0);
+          if (tf) S.cross(base, Math.round(tf[4] * 255), Math.round(tf[5] * 255), Math.round(tf[6] * 255), 255, tf);
+          else S.cross(base, t.rgb[0], t.rgb[1], t.rgb[2], 255, NO_TILE);
+          continue;
+        }
         const boxes = t.full ? FULL : t.boxes || this._connect(t, x, y, z);
         for (const bx of boxes) for (let fi = 0; fi < 6; fi++) {
           const [n, s] = FACES[fi];
-          if (s > 0 ? bx[n + 3] === 1 : bx[n] === 0) {
+          if (!(ex > 0 && n === 1) && (s > 0 ? bx[n + 3] === 1 : bx[n] === 0)) {
             const nx = x + (n === 0 ? s : 0), ny = y + (n === 1 ? s : 0), nz = z + (n === 2 ? s : 0);
             if (nx >= 0 && ny >= 0 && nz >= 0 && nx < W && ny < H && nz < D) {
               const ni = nx + W * (nz + D * ny);
@@ -496,20 +652,57 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     }
 
     _connect(t, x, y, z) {
-      const m = this.model, c = t.connect, out = [c.post];
-      const at = (nx, nz) => (nx < 0 || nz < 0 || nx >= m.W || nz >= m.D) ? null : (m.grid[nx + m.W * (nz + m.D * y)] ? m.types[m.grid[nx + m.W * (nz + m.D * y)] - 1] : null);
-      const ok = nt => nt && (nt.full || (nt.connect && nt.connect.connect === c.connect) || (c.connect === 'fence' && nt.name.endsWith('_fence_gate')));
-      for (const [a0, a1, y0, y1] of c.arms) {
-        if (ok(at(x, z - 1))) out.push([a0, y0, 0, a1, y1, c.pmin]);
-        if (ok(at(x, z + 1))) out.push([a0, y0, c.pmax, a1, y1, 1]);
-        if (ok(at(x - 1, z))) out.push([0, y0, a0, c.pmin, y1, a1]);
-        if (ok(at(x + 1, z))) out.push([c.pmax, y0, a0, 1, y1, a1]);
-      }
+      const m = this.model, c = t.connect, p = t.props || {};
+      const at = (nx, nz) => {
+        if (nx < 0 || nz < 0 || nx >= m.W || nz >= m.D) return null;
+        const idx = nx + m.W * (nz + m.D * y);
+        return m.grid[idx] ? m.types[m.grid[idx] - 1] : null;
+      };
+      const ok = nt => {
+        if (!nt) return false;
+        if (nt.full) return true;
+        if (nt.connect && nt.connect.connect === c.connect) return true;
+        if (c.connect === 'fence' && nt.name.endsWith('_fence_gate')) return true;
+        if (c.connect === 'wall' && (nt.name.endsWith('_fence_gate') || nt.name.endsWith('_stairs') || nt.name.endsWith('_slab'))) return true;
+        if (c.connect === 'pane' && (nt.name.endsWith('_stairs') || nt.name.endsWith('_slab') || nt.name === 'glass' || nt.name.endsWith('_stained_glass'))) return true;
+        return false;
+      };
+      const hasExplicit = p.north !== undefined || p.south !== undefined || p.east !== undefined || p.west !== undefined;
+      const dirVal = (dir, nx, nz) => {
+        if (hasExplicit) {
+          const v = p[dir];
+          if (!v || v === 'false' || v === 'none') return 0;
+          return v === 'tall' ? 2 : 1;
+        }
+        return ok(at(nx, nz)) ? 1 : 0;
+      };
+      const cn = dirVal('north', x, z - 1), cs = dirVal('south', x, z + 1);
+      const cw = dirVal('west', x - 1, z), ce = dirVal('east', x + 1, z);
+      const out = [];
+      // 墙体在 up=false 且呈直线连接时不显示高柱，避免穿帮
+      const needPost = c.connect !== 'wall' || p.up !== 'false' || (!cn && !cs && !cw && !ce);
+      if (needPost) out.push(c.post);
+      const armList = v => (v === 2 && c.tallArms) ? c.tallArms : c.arms;
+      const addArm = (v, fn) => { if (!v) return; for (const a of armList(v)) out.push(fn(a)); };
+      const p0 = needPost ? c.pmin : 0.5, p1 = needPost ? c.pmax : 0.5;
+      addArm(cn, ([a0, a1, y0, y1]) => [a0, y0, 0, a1, y1, p0]);
+      addArm(cs, ([a0, a1, y0, y1]) => [a0, y0, p1, a1, y1, 1]);
+      addArm(cw, ([a0, a1, y0, y1]) => [0, y0, a0, p0, y1, a1]);
+      addArm(ce, ([a0, a1, y0, y1]) => [p1, y0, a0, 1, y1, a1]);
       return out;
     }
 
     _matrices() {
       const c = this.canvas, asp = Math.max(1, c.width) / Math.max(1, c.height);
+      if (this.fly) {
+        const cp = Math.cos(this.flyPitch);
+        const ctr = [this.eye[0] + cp * Math.sin(this.flyYaw), this.eye[1] + Math.sin(this.flyPitch), this.eye[2] + cp * Math.cos(this.flyYaw)];
+        this.view = lookAt(this.eye, ctr, [0, 1, 0]);
+        const far = this.radius * 6 + 300;
+        const proj = persp(this.fov, asp, 0.08, far);
+        this.vp = mul(proj, this.view);
+        return this.vp;
+      }
       const cp = Math.cos(this.pitch);
       const eye = [this.target[0] + this.dist * cp * Math.sin(this.yaw), this.target[1] + this.dist * Math.sin(this.pitch), this.target[2] + this.dist * cp * Math.cos(this.yaw)];
       this.view = lookAt(eye, this.target, [0, 1, 0]);
@@ -521,7 +714,27 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       return this.vp;
     }
 
+    _stepMove(now) {
+      if (!this.model || !this.fly || !this._keys.size) { this._lastT = 0; return false; }
+      const dt = this._lastT ? Math.min(0.05, (now - this._lastT) / 1000) : 0.016;
+      this._lastT = now;
+      const k = this._keys;
+      const fwd = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0);
+      const str = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0);
+      const up = (k.has(' ') ? 1 : 0) - (k.has('shift') ? 1 : 0);
+      if (!fwd && !str && !up) return false;
+      const spd = this.flySpeed * dt;
+      // Minecraft 创造模式任意飞行：WASD 沿水平朝向，空格升高，Shift 降低
+      const fx = Math.sin(this.flyYaw), fz = Math.cos(this.flyYaw);
+      const rx = -Math.cos(this.flyYaw), rz = Math.sin(this.flyYaw);
+      this.eye[0] += (fx * fwd + rx * str) * spd;
+      this.eye[1] += up * spd;
+      this.eye[2] += (fz * fwd + rz * str) * spd;
+      return true;
+    }
+
     _render() {
+      const moving = this._stepMove(performance.now());
       const gl = this.gl, c = this.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -562,7 +775,9 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
 
       gl.useProgram(this.lprog);
       this.hoverLines.draw();
+      this.measureLines.draw();
       gl.depthMask(true);
+      if (moving) this.request();
     }
 
     _pick(cx, cy) {
@@ -612,13 +827,16 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       c.addEventListener('contextmenu', e => e.preventDefault());
       c.addEventListener('pointerdown', e => {
         c.setPointerCapture(e.pointerId);
-        drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 || e.button === 2 || e.shiftKey };
+        drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 1 || e.button === 2 || e.shiftKey, btn: e.button };
         c.classList.add('dragging');
       });
       c.addEventListener('pointermove', e => {
         if (!drag) { this._setHover(this._pick(e.clientX, e.clientY)); return; }
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-        if (drag.pan) {
+        if (this.fly) {
+          this.flyYaw -= dx * 0.0055;
+          this.flyPitch = Math.max(-1.55, Math.min(1.55, this.flyPitch - dy * 0.0055));
+        } else if (drag.pan) {
           const v = this.view; if (!v) return;
           const wpp = 2 * this.dist * Math.tan(this.fov / 2) / Math.max(1, c.clientHeight);
           for (let a = 0; a < 3; a++) this.target[a] += (-dx * v[a * 4] + dy * v[a * 4 + 1]) * wpp;
@@ -628,16 +846,48 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         }
         this.request();
       });
-      const end = e => { drag = null; c.classList.remove('dragging'); try { c.releasePointerCapture(e.pointerId); } catch { /* ignore */ } };
+      const end = e => {
+        const wasClick = drag && drag.btn === 0 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5;
+        drag = null; c.classList.remove('dragging');
+        try { c.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        if (wasClick && this.measureMode) {
+          const hit = this._pick(e.clientX, e.clientY);
+          if (hit) {
+            if (this.measurePts.length >= 2) this.measurePts = [hit];
+            else this.measurePts.push(hit);
+            this._updateMeasureLines();
+            this.request();
+            if (this.onMeasure) this.onMeasure(this.measurePts[0] || null, this.measurePts[1] || null);
+          }
+        }
+      };
       c.addEventListener('pointerup', end);
       c.addEventListener('pointercancel', end);
       c.addEventListener('pointerleave', () => { if (!drag) this._setHover(null); });
       c.addEventListener('wheel', e => {
         e.preventDefault();
-        this.dist = Math.max(1, Math.min(4000, this.dist * Math.exp(e.deltaY * 0.0012)));
+        if (this.fly) {
+          this.flySpeed = Math.max(2, Math.min(60, this.flySpeed * Math.exp(-e.deltaY * 0.001)));
+        } else {
+          this.dist = Math.max(1, Math.min(4000, this.dist * Math.exp(e.deltaY * 0.0012)));
+        }
         this.request();
       }, { passive: false });
       c.addEventListener('dblclick', () => this.frame());
+      const MOVE_KEYS = new Set(['w', 'a', 's', 'd', ' ', 'shift']);
+      window.addEventListener('keydown', e => {
+        if (e.ctrlKey || e.altKey || e.metaKey || !this.fly) return;
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
+        if (!MOVE_KEYS.has(k)) return;
+        if (k === ' ') e.preventDefault();
+        if (!this._keys.has(k)) { this._keys.add(k); this.request(); }
+      });
+      window.addEventListener('keyup', e => {
+        const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
+        this._keys.delete(k);
+      });
+      window.addEventListener('blur', () => { this._keys.clear(); });
     }
   }
 

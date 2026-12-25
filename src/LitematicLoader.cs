@@ -37,6 +37,85 @@ internal static class LitematicLoader
 
     public static ParsedModel Load(string path)
     {
+        if (path.EndsWith(".schem", StringComparison.OrdinalIgnoreCase))
+            return LoadSpongeSchem(path);
+        return LoadLitematic(path);
+    }
+
+    private static ParsedModel LoadSpongeSchem(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var root = ReadNbtRoot(fs);
+        // Sponge Schematic v3 将数据放在 Schematic 子节点下，v2 直接在根节点
+        if (root.GetValueOrDefault("Schematic") is Dictionary<string, object?> v3) root = v3;
+
+        int W = ReadShortOrInt(root.GetValueOrDefault("Width"));
+        int H = ReadShortOrInt(root.GetValueOrDefault("Height"));
+        int D = ReadShortOrInt(root.GetValueOrDefault("Length"));
+        if (W <= 0 || H <= 0 || D <= 0) throw new InvalidDataException("无效的 .schem 尺寸。");
+        if (W > MaxAxis || H > MaxAxis || D > MaxAxis)
+            throw new InvalidDataException($"建筑尺寸 X{W} × Y{H} × Z{D} 超出上限（单轴最多 {MaxAxis} 格）。");
+
+        var blocksNode = root.GetValueOrDefault("Blocks") as Dictionary<string, object?>;
+        var palDict = (blocksNode?.GetValueOrDefault("Palette") ?? root.GetValueOrDefault("Palette")) as Dictionary<string, object?>;
+        var dataBytes = (blocksNode?.GetValueOrDefault("Data") ?? root.GetValueOrDefault("BlockData")) as byte[];
+        if (palDict == null || dataBytes == null)
+            throw new InvalidDataException("该 .schem 文件缺少 Palette 或 BlockData。");
+
+        var globalPalette = new List<string>();
+        var rawToGlobal = new Dictionary<int, ushort>();
+        foreach (var (rawState, idxObj) in palDict)
+        {
+            int rawIdx = ReadShortOrInt(idxObj);
+            int br = rawState.IndexOf('[');
+            string id = br >= 0 ? rawState[..br] : rawState;
+            if (AirIds.Contains(id)) continue;
+            if (globalPalette.Count >= 65534) throw new InvalidDataException("方块状态种类过多。");
+            globalPalette.Add(rawState);
+            rawToGlobal[rawIdx] = (ushort)globalPalette.Count;
+        }
+
+        var grid = new ushort[W * H * D];
+        int totalNonAir = 0;
+        int pos = 0, cellIdx = 0, totalCells = W * H * D;
+        while (pos < dataBytes.Length && cellIdx < totalCells)
+        {
+            int val = 0, shift = 0;
+            while (pos < dataBytes.Length)
+            {
+                byte b = dataBytes[pos++];
+                val |= (b & 0x7F) << shift;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+            }
+            if (rawToGlobal.TryGetValue(val, out ushort gVal))
+            {
+                grid[cellIdx] = gVal;
+                totalNonAir++;
+                if (totalNonAir > MaxBlocks)
+                    throw new InvalidDataException($"非空气方块数量超过上限 {MaxBlocks:N0}。");
+            }
+            cellIdx++;
+        }
+
+        if (totalNonAir == 0) throw new InvalidDataException("该 .schem 文件中没有任何非空气方块。");
+        byte[] bytes = new byte[grid.Length * 2];
+        Buffer.BlockCopy(grid, 0, bytes, 0, bytes.Length);
+        string title = Path.GetFileNameWithoutExtension(path);
+        return new ParsedModel(title, "", "", W, H, D, new[] { 0, 0, 0 }, totalNonAir, globalPalette.ToArray(), Array.Empty<ParsedPart>(), bytes);
+    }
+
+    private static int ReadShortOrInt(object? o) => o switch
+    {
+        int i => i,
+        short s => s,
+        sbyte b => b,
+        long l => (int)l,
+        _ => 0,
+    };
+
+    private static ParsedModel LoadLitematic(string path)
+    {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var root = ReadNbtRoot(fs);
 

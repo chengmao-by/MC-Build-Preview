@@ -112,45 +112,115 @@ const Blocks = (() => {
       default: return [0, 0, 1 - t, 1, 1, 1];
     }
   }
-  const PLANTS = /^(poppy|dandelion|cornflower|oxeye_daisy|allium|azure_bluet|lily_of_the_valley|wither_rose|torchflower|.+_tulip|short_grass|grass|fern|dead_bush|.+_sapling|sweet_berry_bush|red_mushroom|brown_mushroom|.+_fungus|.+_roots|wheat|carrots|potatoes|beetroots|tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pink_petals)$/;
+  const PLANTS = /^(poppy|dandelion|blue_orchid|cornflower|oxeye_daisy|allium|azure_bluet|lily_of_the_valley|wither_rose|torchflower|pitcher_plant|pitcher_crop|open_eyeblossom|closed_eyeblossom|.+_tulip|short_grass|grass|tall_grass|short_dry_grass|tall_dry_grass|fern|large_fern|bush|firefly_bush|dead_bush|.+_sapling|sweet_berry_bush|red_mushroom|brown_mushroom|.+_fungus|.+_roots|wheat|carrots|potatoes|beetroots|nether_wart|melon_stem|pumpkin_stem|attached_melon_stem|attached_pumpkin_stem|sunflower|lilac|rose_bush|peony|sugar_cane|cobweb|seagrass|tall_seagrass|kelp|kelp_plant|cave_vines|cave_vines_plant|twisting_vines|twisting_vines_plant|weeping_vines|weeping_vines_plant|nether_sprouts|mangrove_propagule|big_dripleaf|big_dripleaf_stem|small_dripleaf|spore_blossom|pointed_dripstone|sulfur_spike|icicle|amethyst_cluster|.+_amethyst_bud|.+_coral|.+_coral_fan|.+_coral_wall_fan|fire|soul_fire|cactus_flower|golden_dandelion)$/;
 
-  /** 返回 null = 完整方块；数组 = 若干 [x0,y0,z0,x1,y1,z1]（0..1）；对象 = 需要连接邻居的栅栏类 */
+  /** 旋转方向：dir 顺时针转 steps*90° */
+  const DIRS = ['north', 'east', 'south', 'west'];
+  function rotDir(f, steps) { const i = DIRS.indexOf(f); return i < 0 ? 'north' : DIRS[(i + steps + 4) % 4]; }
+
+  /** 返回 null = 完整方块；数组 = 若干 [x0,y0,z0,x1,y1,z1]；{cross:true} = 交叉十字面；{connect:...} = 连接类 */
   function shapeOf(n, p) {
     if (n.endsWith('_slab')) return p.type === 'double' ? null : p.type === 'top' ? [B(0, 8, 0, 16, 16, 16)] : [B(0, 0, 0, 16, 8, 16)];
     if (n.endsWith('_stairs')) {
       const top = p.half === 'top', y0 = top ? 0 : 8, y1 = top ? 8 : 16;
       const base = top ? B(0, 8, 0, 16, 16, 16) : B(0, 0, 0, 16, 8, 16);
-      const step = { north: B(0, y0, 0, 16, y1, 8), south: B(0, y0, 8, 16, y1, 16), west: B(0, y0, 0, 8, y1, 16), east: B(8, y0, 0, 16, y1, 16) }[p.facing] || B(0, y0, 0, 16, y1, 8);
-      return [base, step];
+      const halfBox = d => ({ north: B(0, y0, 0, 16, y1, 8), south: B(0, y0, 8, 16, y1, 16), west: B(0, y0, 0, 8, y1, 16), east: B(8, y0, 0, 16, y1, 16) }[d] || B(0, y0, 0, 16, y1, 8));
+      const f = p.facing || 'north', sh = p.shape || 'straight';
+      if (sh === 'outer_left' || sh === 'outer_right') {
+        const b1 = halfBox(f), b2 = halfBox(rotDir(f, sh === 'outer_right' ? 1 : -1));
+        return [base, [Math.max(b1[0], b2[0]), y0 / 16, Math.max(b1[2], b2[2]), Math.min(b1[3], b2[3]), y1 / 16, Math.min(b1[5], b2[5])]];
+      }
+      if (sh === 'inner_left' || sh === 'inner_right') {
+        return [base, halfBox(f), halfBox(rotDir(f, sh === 'inner_right' ? 1 : -1))];
+      }
+      return [base, halfBox(f)];
     }
-    if (n.endsWith('_carpet') || n.endsWith('_pressure_plate') || n === 'rail' || n.endsWith('_rail') || n === 'redstone_wire' || n === 'lily_pad') return [B(0, 0, 0, 16, 1, 16)];
+    if (n.endsWith('_carpet') || n.endsWith('_pressure_plate') || n === 'rail' || n.endsWith('_rail') || n === 'redstone_wire' || n === 'lily_pad' || n === 'pink_petals' || n === 'wildflowers' || n === 'leaf_litter' || n === 'frogspawn') return [B(0, 0, 0, 16, 1, 16)];
+    if (n === 'repeater' || n === 'comparator') return [B(0, 0, 0, 16, 2, 16)];
+    if (n === 'tripwire') return [B(0, 1, 7, 16, 2, 9)];
+    if (n === 'vine' || n === 'glow_lichen' || n === 'sculk_vein' || n === 'resin_clump') {
+      const boxes = [];
+      if (p.north === 'true') boxes.push(B(0, 0, 0, 16, 16, 1));
+      if (p.south === 'true') boxes.push(B(0, 0, 15, 16, 16, 16));
+      if (p.west === 'true') boxes.push(B(0, 0, 0, 1, 16, 16));
+      if (p.east === 'true') boxes.push(B(15, 0, 0, 16, 16, 16));
+      if (p.up === 'true') boxes.push(B(0, 15, 0, 16, 16, 16));
+      if (p.down === 'true') boxes.push(B(0, 0, 0, 16, 1, 16));
+      return boxes.length ? boxes : [B(0, 0, 15, 16, 16, 16)];
+    }
     if (n === 'snow') { const l = Math.min(8, Math.max(1, parseInt(p.layers || '1', 10) || 1)); return l >= 8 ? null : [B(0, 0, 0, 16, l * 2, 16)]; }
+    if (n === 'farmland' || n === 'dirt_path') return [B(0, 0, 0, 16, 15, 16)];
+    if (n === 'cactus') return [B(1, 0, 1, 15, 16, 15)];
+    if (n === 'end_portal_frame') return [B(0, 0, 0, 16, 13, 16)];
+    if (n === 'sculk_sensor' || n === 'calibrated_sculk_sensor' || n === 'sculk_shrieker') return [B(0, 0, 0, 16, 8, 16)];
+    if (n === 'nether_portal') return p.axis === 'z' ? [B(6, 0, 0, 10, 16, 16)] : [B(0, 0, 6, 16, 16, 10)];
     if (n.endsWith('_trapdoor')) return p.open === 'true' ? [panel(p.facing, 3)] : p.half === 'top' ? [B(0, 13, 0, 16, 16, 16)] : [B(0, 0, 0, 16, 3, 16)];
-    if (n.endsWith('_door')) return [panel(p.facing, 3)];
+    if (n.endsWith('_door')) {
+      const f = p.open === 'true' ? rotDir(p.facing || 'north', p.hinge === 'right' ? -1 : 1) : (p.facing || 'north');
+      return [panel(f, 3)];
+    }
     if (n === 'ladder') return [panel(p.facing, 1)];
+    if (n.endsWith('_shelf')) return [panel(p.facing, 5)];
+    if (n.endsWith('_wall_hanging_sign')) return [B(1, 0, 7, 15, 10, 9), B(0, 14, 6, 16, 16, 10)];
     if (n.endsWith('_hanging_sign')) return [B(1, 0, 7, 15, 10, 9)];
-    if (n.endsWith('_wall_sign')) { const b = panel(p.facing, 2); b[1] = 4.5 / 16; b[4] = 12.5 / 16; return [b]; }
-    if (n.endsWith('_sign')) return [B(0, 8, 7, 16, 16, 9), B(7, 0, 7, 9, 8, 9)];
+    if (n.endsWith('_wall_sign')) { const b = panel(p.facing, 1.5); b[1] = 4.5 / 16; b[4] = 12.5 / 16; return [b]; }
+    if (n.endsWith('_sign')) return [B(0, 8, 7.2, 16, 16, 8.8), B(7, 0, 7, 9, 8, 9)];
+    if (n.endsWith('_wall_banner')) {
+      const b = panel(p.facing, 1.5);
+      if (p.facing === 'east' || p.facing === 'west') { b[2] = 1 / 16; b[5] = 15 / 16; }
+      else { b[0] = 1 / 16; b[3] = 15 / 16; }
+      return [b];
+    }
+    if (n.endsWith('_banner')) return [B(7, 0, 7, 9, 16, 9), B(1, 1, 8.5, 15, 15, 9.8)];
     if (n.endsWith('_bed')) return [B(0, 0, 0, 16, 9, 16)];
     if (n === 'chest' || n === 'trapped_chest' || n === 'ender_chest') return [B(1, 0, 1, 15, 14, 15)];
-    if (n.endsWith('wall_torch')) return [B(7, 3, 7, 9, 13, 9)];
-    if (n === 'torch' || n === 'soul_torch' || n === 'redstone_torch') return [B(7, 0, 7, 9, 10, 9)];
-    if (n === 'lantern' || n === 'soul_lantern') return p.hanging === 'true' ? [B(5, 1, 5, 11, 8, 11), B(7, 8, 7, 9, 16, 9)] : [B(5, 0, 5, 11, 7, 11)];
-    if (n === 'end_rod' || n === 'lightning_rod' || n === 'chain') return [B(7, 0, 7, 9, 16, 9)];
+    if (n === 'decorated_pot') return [B(1, 0, 1, 15, 14, 15), B(4, 14, 4, 12, 16, 12)];
+    if (n === 'anvil' || n === 'chipped_anvil' || n === 'damaged_anvil') {
+      return (p.facing === 'east' || p.facing === 'west')
+        ? [B(2, 0, 2, 14, 4, 14), B(4, 4, 3, 12, 10, 13), B(3, 10, 0, 13, 16, 16)]
+        : [B(2, 0, 2, 14, 4, 14), B(3, 4, 4, 13, 10, 12), B(0, 10, 3, 16, 16, 13)];
+    }
+    if (n === 'hopper') return [B(0, 10, 0, 16, 16, 16), B(4, 4, 4, 12, 10, 12), B(6, 0, 6, 10, 4, 10)];
+    if (n === 'lectern') return [B(0, 0, 0, 16, 2, 16), B(4, 2, 4, 12, 14, 12), B(1, 12, 1, 15, 16, 15)];
+    if (n === 'grindstone') return [B(4, 4, 2, 12, 16, 14), B(2, 0, 6, 14, 8, 10)];
+    if (n === 'brewing_stand') return [B(1, 0, 1, 15, 2, 15), B(7, 2, 7, 9, 14, 9)];
+    if (n === 'bell') return [B(4, 3, 4, 12, 13, 12)];
+    if (n === 'lever' || n === 'tripwire_hook') return [B(5, 4, 5, 11, 10, 11)];
+    if (n === 'sea_pickle' || n === 'turtle_egg') return [B(5, 0, 5, 11, 7, 11)];
+    if (n === 'sniffer_egg' || n === 'dragon_egg') return [B(2, 0, 2, 14, 16, 14)];
+    if (n === 'heavy_core') return [B(4, 0, 4, 12, 8, 12)];
+    if (n === 'cocoa') return [B(4, 4, 4, 12, 12, 12)];
+    if (n.endsWith('_head') || n.endsWith('_skull')) return [B(4, 0, 4, 12, 8, 12)];
+    if (n.endsWith('wall_torch')) {
+      const f = p.facing || 'north';
+      const t = { north: B(7, 3, 12, 9, 13, 14), south: B(7, 3, 2, 9, 13, 4), west: B(12, 3, 7, 14, 13, 9), east: B(2, 3, 7, 4, 13, 9) }[f] || B(7, 3, 7, 9, 13, 9);
+      return [t];
+    }
+    if (n === 'torch' || n.endsWith('_torch')) return [B(7, 0, 7, 9, 10, 9)];
+    if (n === 'lantern' || n.endsWith('_lantern')) return p.hanging === 'true' ? [B(5, 1, 5, 11, 8, 11), B(7, 8, 7, 9, 16, 9)] : [B(5, 0, 5, 11, 7, 11)];
+    if (n === 'end_rod' || n.endsWith('lightning_rod') || n === 'chain' || n.endsWith('_chain')) {
+      if (p.axis === 'x' || p.facing === 'east' || p.facing === 'west') return [B(0, 7, 7, 16, 9, 9)];
+      if (p.axis === 'z' || p.facing === 'north' || p.facing === 'south') return [B(7, 7, 0, 9, 9, 16)];
+      return [B(7, 0, 7, 9, 16, 9)];
+    }
     if (n === 'flower_pot' || n.startsWith('potted_')) return [B(5, 0, 5, 11, 6, 11)];
-    if (n === 'sugar_cane' || n === 'bamboo') return [B(5, 0, 5, 11, 16, 11)];
-    if (PLANTS.test(n)) return [B(3, 0, 3, 13, 13, 13)];
-    if (n.endsWith('_button')) return [B(5, 0, 6, 11, 2, 10)];
+    if (n === 'bamboo') return [B(5, 0, 5, 11, 16, 11)];
+    if (PLANTS.test(n)) return { cross: true };
+    if (n.endsWith('_button')) {
+      if (p.face === 'ceiling') return [B(5, 14, 6, 11, 16, 10)];
+      if (p.face === 'wall') { const b = panel(p.facing, 2); b[1] = 6 / 16; b[4] = 10 / 16; return [b]; }
+      return [B(5, 0, 6, 11, 2, 10)];
+    }
     if (n === 'candle' || n.endsWith('_candle')) return [B(7, 0, 7, 9, 6, 9)];
-    if (n === 'cake') return [B(1, 0, 1, 15, 8, 15)];
+    if (n === 'cake' || n.endsWith('_candle_cake')) return [B(1, 0, 1, 15, 8, 15)];
     if (n === 'campfire' || n === 'soul_campfire') return [B(0, 0, 0, 16, 7, 16)];
     if (n === 'enchanting_table') return [B(0, 0, 0, 16, 12, 16)];
     if (n === 'daylight_detector') return [B(0, 0, 0, 16, 6, 16)];
     if (n === 'stonecutter') return [B(0, 0, 0, 16, 9, 16)];
     if (n.endsWith('_fence_gate')) return (p.facing === 'east' || p.facing === 'west') ? [B(7, 5, 0, 9, 16, 16)] : [B(0, 5, 7, 16, 16, 9)];
     if (n.endsWith('_fence')) return { connect: 'fence', post: B(6, 0, 6, 10, 16, 10), pmin: 6 / 16, pmax: 10 / 16, arms: [[7 / 16, 9 / 16, 6 / 16, 9 / 16], [7 / 16, 9 / 16, 12 / 16, 15 / 16]] };
-    if (n.endsWith('_wall') && !n.includes('torch')) return { connect: 'wall', post: B(4, 0, 4, 12, 16, 12), pmin: 4 / 16, pmax: 12 / 16, arms: [[5 / 16, 11 / 16, 0, 14 / 16]] };
-    if (n === 'iron_bars' || n.endsWith('glass_pane')) return { connect: 'pane', post: B(7, 0, 7, 9, 16, 9), pmin: 7 / 16, pmax: 9 / 16, arms: [[7 / 16, 9 / 16, 0, 1]] };
+    if (n.endsWith('_wall') && !n.includes('torch')) return { connect: 'wall', post: B(4, 0, 4, 12, 16, 12), pmin: 4 / 16, pmax: 12 / 16, arms: [[5 / 16, 11 / 16, 0, 14 / 16]], tallArms: [[5 / 16, 11 / 16, 0, 1]] };
+    if (n.endsWith('_bars') || n.endsWith('glass_pane')) return { connect: 'pane', post: B(7, 0, 7, 9, 16, 9), pmin: 7 / 16, pmax: 9 / 16, arms: [[7 / 16, 9 / 16, 0, 1]] };
     return null;
   }
 
@@ -158,14 +228,16 @@ const Blocks = (() => {
   function makeType(p, colorHex, label) {
     const c = colorHex ? { rgb: hex(colorHex), known: true } : resolveColor(p.name);
     const shp = shapeOf(p.name, p.props);
+    const zh = typeof ZhBlocks !== 'undefined' ? ZhBlocks.translate(p.name) : p.name;
     return {
       id: p.id, name: p.name, props: p.props,
       display: p.id + (p.propStr ? '[' + p.propStr + ']' : ''),
-      label: label || p.name,
+      label: label || zh || p.name,
       rgb: c.rgb, known: c.known, alpha: alphaOf(p.name),
       full: shp === null,
+      cross: !!(shp && shp.cross),
       boxes: Array.isArray(shp) ? shp : null,
-      connect: shp && !Array.isArray(shp) ? shp : null,
+      connect: shp && shp.connect ? shp : null,
     };
   }
 

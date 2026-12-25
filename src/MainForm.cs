@@ -390,6 +390,7 @@ internal sealed class MainForm : Form
             matched = atlas.MatchedCount,
             total = atlas.TotalCount,
             faces = atlas.Faces,
+            elements = atlas.Elements,
         });
     }
 
@@ -419,9 +420,13 @@ internal sealed class MainForm : Form
         return dir;
     }
 
+    private static bool IsSchematicPath(string path) =>
+        path.EndsWith(".litematic", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".schem", StringComparison.OrdinalIgnoreCase);
+
     private void SendLibrary(string? toast = null)
     {
-        var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".litematic", ".json", ".mcbp" };
+        var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".litematic", ".schem", ".json", ".mcbp" };
         var items = Directory.EnumerateFiles(_libraryDir)
             .Where(f => exts.Contains(Path.GetExtension(f)))
             .Select(f => new FileInfo(f))
@@ -442,7 +447,7 @@ internal sealed class MainForm : Form
         using var dlg = new OpenFileDialog
         {
             Title = "导入建筑到应用内建筑库",
-            Filter = "Litematica 投影 (*.litematic)|*.litematic|MC 建筑图纸 (*.mcbp.json;*.mcbp;*.json)|*.mcbp.json;*.mcbp;*.json|所有文件 (*.*)|*.*",
+            Filter = "MC 投影文件 (*.litematic;*.schem)|*.litematic;*.schem|MC 建筑图纸 (*.mcbp.json;*.mcbp;*.json)|*.mcbp.json;*.mcbp;*.json|所有文件 (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = true,
         };
@@ -492,7 +497,7 @@ internal sealed class MainForm : Form
         using var dlg = new OpenFileDialog
         {
             Title = "打开建筑图纸",
-            Filter = "Litematica 投影 (*.litematic)|*.litematic|MC 建筑图纸 (*.mcbp.json;*.mcbp;*.json)|*.mcbp.json;*.mcbp;*.json|所有文件 (*.*)|*.*",
+            Filter = "MC 投影文件 (*.litematic;*.schem)|*.litematic;*.schem|MC 建筑图纸 (*.mcbp.json;*.mcbp;*.json)|*.mcbp.json;*.mcbp;*.json|所有文件 (*.*)|*.*",
             CheckFileExists = true,
         };
         if (_currentPath != null) dlg.InitialDirectory = Path.GetDirectoryName(_currentPath);
@@ -511,7 +516,7 @@ internal sealed class MainForm : Form
             if (fi.Length > MaxFileBytes)
                 throw new InvalidDataException($"文件过大（{fi.Length / 1048576.0:F1} MB），上限为 32 MB。");
 
-            if (path.EndsWith(".litematic", StringComparison.OrdinalIgnoreCase))
+            if (IsSchematicPath(path))
             {
                 var parsed = LitematicLoader.Load(path);
                 _modelBin = parsed.GridBytes;

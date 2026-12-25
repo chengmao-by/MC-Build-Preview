@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const host = (window.chrome && window.chrome.webview) || null;
   const AX = ['x', 'y', 'z'];
-  const S = { model: null, axis: 'y', mode: 'all', layer: 0, part: -1, ghost: true, localText: null, localName: '', packs: [], library: [], currentPath: '' };
+  const S = { model: null, axis: 'y', mode: 'all', layer: 0, part: -1, ghost: true, highlightMat: '', matQuery: '', lastMatList: [], localText: null, localName: '', packs: [], library: [], currentPath: '' };
   let viewer = null, vis = null;
 
   try { viewer = new Viewer($('gl')); }
@@ -21,7 +21,7 @@
     if (keep && S.part >= 0) { const p = prev.parts[S.part]; partKey = p.id || p.name; }
     S.model = m;
     vis = new Uint8Array(m.W * m.H * m.D);
-    if (!keep) { S.axis = 'y'; S.mode = 'all'; S.part = -1; S.layer = 0; }
+    if (!keep) { S.axis = 'y'; S.mode = 'all'; S.part = -1; S.layer = 0; S.highlightMat = ''; }
     else S.part = partKey ? m.parts.findIndex(p => (p.id || p.name) === partKey) : -1;
 
     if (viewer) viewer.setModel(m, !keep);
@@ -94,17 +94,17 @@
 
   function applyAtlas(msg) {
     if (!viewer) return;
-    if (!msg.url || !msg.faces) {
-      viewer.setAtlas(null, null);
+    if (!msg.url || (!msg.faces && !msg.elements)) {
+      viewer.setAtlas(null, null, null);
       $('packStat').textContent = S.packs.length ? '未匹配到贴图' : '';
       return;
     }
     const img = new Image();
     img.onload = () => {
-      viewer.setAtlas(img, msg.faces);
+      viewer.setAtlas(img, msg.faces, msg.elements);
       $('packStat').textContent = `已匹配 ${msg.matched}/${msg.total} · ${msg.tileSize}px`;
     };
-    img.onerror = () => { viewer.setAtlas(null, null); };
+    img.onerror = () => { viewer.setAtlas(null, null, null); };
     img.src = msg.url;
   }
 
@@ -172,7 +172,11 @@
       const c = a === 0 ? x : a === 1 ? y : z;
       let on = c >= s0 && c <= s1;
       if (on && part) on = MCBP.inBoxes(part.boxes, x, y, z);
-      if (on) { vis[i] = 1; total++; counts.set(grid[i], (counts.get(grid[i]) || 0) + 1); }
+      if (on) {
+        total++; counts.set(grid[i], (counts.get(grid[i]) || 0) + 1);
+        if (S.highlightMat && m.types[grid[i] - 1].id !== S.highlightMat) vis[i] = 2;
+        else vis[i] = 1;
+      }
       else if (S.ghost) vis[i] = 2;
     }
     if (viewer) {
@@ -243,20 +247,45 @@
   function renderMaterials(counts, total) {
     const m = S.model, groups = new Map();
     for (const [ti, n] of counts) {
-      const t = m.types[ti - 1], key = t.label + '\u0000' + t.id;
+      const t = m.types[ti - 1], key = t.id;
       const g = groups.get(key); if (g) g.n += n; else groups.set(key, { t, n });
     }
     const list = [...groups.values()].sort((a, b) => b.n - a.n);
+    S.lastMatList = list;
     $('matTotal').textContent = `${total.toLocaleString()} 块`;
+    paintMatList();
+  }
+
+  function paintMatList() {
     const ul = $('mats'); ul.textContent = '';
-    for (const { t, n } of list) {
-      const li = el('li'); li.title = t.id;
+    const q = S.matQuery.trim().toLowerCase();
+    for (const { t, n } of S.lastMatList) {
+      if (q && !t.label.toLowerCase().includes(q) && !t.name.toLowerCase().includes(q) && !t.id.toLowerCase().includes(q)) continue;
+      const li = el('li'); li.title = `${t.label} (${t.id}) — 点击高亮此类方块`;
+      if (S.highlightMat === t.id) li.classList.add('on');
+      li.onclick = () => {
+        S.highlightMat = S.highlightMat === t.id ? '' : t.id;
+        update();
+      };
       const sw = el('span', 'sw'); sw.style.background = `rgb(${t.rgb.join(',')})`; if (t.alpha < 1) sw.style.opacity = 0.75;
       const nm = el('div', 'n'); nm.append(el('div', '', t.label));
       if (t.label !== t.name) nm.append(el('small', '', t.name));
       const c = el('div', 'c', n.toLocaleString()); const st = stacks(n); if (st) c.append(el('small', '', st));
       li.append(sw, nm, c); ul.append(li);
     }
+  }
+
+  function exportCsv() {
+    if (!S.model || !S.lastMatList.length) return;
+    const rows = [['中文名', '方块ID', '数量', '组数']];
+    for (const { t, n } of S.lastMatList) rows.push([t.label, t.id, String(n), stacks(n) || `${n} 个`]);
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${v.replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `${S.model.name}-材料清单.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('已导出材料清单 CSV');
   }
 
   // ---------- 悬停信息 ----------
@@ -266,9 +295,29 @@
     const t = m.types[m.grid[h.x + m.W * (h.z + m.D * h.y)] - 1];
     if (!t) { box.classList.add('hidden'); return; }
     const [ox, oy, oz] = m.offset;
+    const propZh = typeof ZhBlocks !== 'undefined' ? ZhBlocks.formatProps(t.props) : '';
     box.textContent = '';
-    box.append(el('b', '', t.label), el('span', '', t.display), el('span', '', `X ${h.x + ox}  Y ${h.y + oy}  Z ${h.z + oz}`));
+    box.append(el('b', '', t.label));
+    if (propZh) box.append(el('span', '', propZh));
+    else if (t.label !== t.name) box.append(el('span', '', t.name));
+    box.append(el('span', '', `X ${h.x + ox}  Y ${h.y + oy}  Z ${h.z + oz}`));
     box.classList.remove('hidden');
+  };
+
+  if (viewer) viewer.onMeasure = (a, b) => {
+    const bar = $('measureBar'), m = S.model;
+    if (!a || !m) { bar.classList.add('hidden'); return; }
+    const [ox, oy, oz] = m.offset;
+    if (!b) {
+      bar.textContent = `测距起点 A：X ${a.x + ox} · Y ${a.y + oy} · Z ${a.z + oz}（请点击终点 B）`;
+      bar.classList.remove('hidden');
+      return;
+    }
+    const dx = Math.abs(b.x - a.x) + 1, dy = Math.abs(b.y - a.y) + 1, dz = Math.abs(b.z - a.z) + 1;
+    const gx = Math.max(0, dx - 2), gy = Math.max(0, dy - 2), gz = Math.max(0, dz - 2);
+    const dist = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z).toFixed(1);
+    bar.textContent = `测距：跨度 X ${dx} · Y ${dy} · Z ${dz}（空隙 ${gx} · ${gy} · ${gz}）| 直线 ${dist} 格`;
+    bar.classList.remove('hidden');
   };
 
   // ---------- 消息 ----------
@@ -324,14 +373,36 @@
 
   for (const b of $('segMode').children) b.onclick = () => setMode(b.dataset.v);
   for (const b of $('segAxis').children) b.onclick = () => setAxis(b.dataset.v);
-  for (const b of $('segView').children) b.onclick = () => viewer && viewer.setView(b.dataset.v);
+  for (const b of $('segView').children) b.onclick = () => {
+    if ($('optFly').checked) { $('optFly').checked = false; $('optFly').onchange({ target: $('optFly') }); }
+    viewer && viewer.setView(b.dataset.v);
+  };
   $('layer').oninput = e => { S.layer = +e.target.value; update(); };
   $('layerDown').onclick = () => step(-1);
   $('layerUp').onclick = () => step(1);
+  $('explode').oninput = e => {
+    const v = +e.target.value;
+    $('explodeVal').textContent = v.toFixed(1) + '×';
+    if (viewer) viewer.setExplode(v);
+  };
+  $('matSearch').oninput = e => { S.matQuery = e.target.value; paintMatList(); };
+  $('btnCsv').onclick = exportCsv;
   $('optGhost').onchange = e => { S.ghost = e.target.checked; update(); };
   $('optGrid').onchange = e => viewer && viewer.setGrid(e.target.checked);
   $('optOrtho').onchange = e => viewer && viewer.setOrtho(e.target.checked);
   $('optShader').onchange = e => viewer && viewer.setShader(e.target.checked);
+  $('optMeasure').onchange = e => {
+    const on = e.target.checked;
+    if (viewer) viewer.setMeasureMode(on);
+    if (on) toast('测距模式：点击画布上任意两个方块');
+  };
+  $('optFly').onchange = e => {
+    const on = e.target.checked;
+    if (viewer) viewer.setFly(on);
+    $('hint').textContent = on
+      ? '飞行模式：WASD 移动 · 空格升高 · Shift 降低 · 鼠标拖动转向 · 滚轮调速 · F 退出'
+      : '左键旋转 · 右键平移 · 滚轮缩放 · F 切换飞行 · ↑↓ 切层';
+  };
   $('btnOpen').onclick = $('btnOpen2').onclick = openFile;
   $('btnReload').onclick = reload;
   $('btnFrame').onclick = () => viewer && viewer.frame();
@@ -351,6 +422,7 @@
     if ((e.ctrlKey && k.toLowerCase() === 'o')) { e.preventDefault(); openFile(); return; }
     if (k === 'F5' || (e.ctrlKey && k.toLowerCase() === 'r')) { e.preventDefault(); reload(); return; }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     if (!S.model) return;
     const handled = () => { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
     switch (k) {
@@ -361,8 +433,14 @@
       case '2': handled(); setMode('upto'); break;
       case '3': handled(); setMode('single'); break;
       case 'g': case 'G': handled(); $('optGhost').click(); break;
+      case 'f': case 'F': handled(); $('optFly').click(); break;
+      case 'm': case 'M': handled(); $('optMeasure').click(); break;
       case 'r': case 'R': handled(); viewer && viewer.frame(); break;
-      case 'Escape': handled(); hideMessages(); S.part = -1; S.mode = 'all'; update(); viewer && viewer.frame(); break;
+      case 'Escape':
+        handled(); hideMessages();
+        S.part = -1; S.mode = 'all'; S.highlightMat = '';
+        if ($('optMeasure').checked) { $('optMeasure').checked = false; viewer && viewer.setMeasureMode(false); }
+        update(); viewer && viewer.frame(); break;
     }
   });
 
