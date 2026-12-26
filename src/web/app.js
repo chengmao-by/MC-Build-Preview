@@ -89,7 +89,8 @@
       $('packStat').textContent = '';
       return;
     }
-    const blocks = S.model.types.map(t => ({ id: t.id, name: t.name, props: t.props }));
+    const variants = S.model.types.filter(Blocks.canToggle).map(Blocks.toggle);
+    const blocks = S.model.types.concat(variants).map(t => ({ id: t.id, name: t.name, props: t.props }));
     host.postMessage({ type: 'resolve_textures', blocks });
   }
 
@@ -291,10 +292,12 @@
   }
 
   // ---------- 悬停信息 ----------
+  if (viewer) viewer.onNotice = toast;
   if (viewer) viewer.onHover = h => {
     const box = $('hover'), m = S.model;
     if (!h || !m) { box.classList.add('hidden'); return; }
-    const t = m.types[m.grid[h.x + m.W * (h.z + m.D * h.y)] - 1];
+    const idx = h.x + m.W * (h.z + m.D * h.y);
+    const t = viewer.doors.get(idx) || m.types[m.grid[idx] - 1];
     if (!t) { box.classList.add('hidden'); return; }
     const [ox, oy, oz] = m.offset;
     const propZh = typeof ZhBlocks !== 'undefined' ? ZhBlocks.formatProps(t.props) : '';
@@ -412,9 +415,9 @@
     $('optWalk').checked = walk;
     $('optFly').checked = on;
     $('hint').textContent = walk
-      ? '步行 · WASD 移动 · 拖动转向 · 空格跳跃 / 攀爬 · Shift 下爬 · F 飞行 · V 退出'
+      ? '步行 · WASD 移动 · Ctrl 奔跑 · Shift 蹲下 / 下爬 · 空格跳跃 / 攀爬 · 右键开关门 · V 退出'
       : on
-      ? '飞行模式：WASD 移动 · 空格升高 · Shift 降低 · 鼠标拖动转向 · 滚轮调速 · F 退出'
+      ? '飞行模式：WASD 移动 · 空格升高 · Shift 降低 · 右键开关门 · 滚轮调速 · F 退出'
       : '左键旋转 · 右键平移 · 滚轮缩放 · F 切换飞行 · ↑↓ 切层';
   };
   $('optFly').onchange = e => cameraMode(e.target.checked ? 'fly' : 'orbit');

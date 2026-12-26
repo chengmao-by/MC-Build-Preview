@@ -217,6 +217,12 @@ const Blocks = (() => {
     if (n === 'enchanting_table') return [B(0, 0, 0, 16, 12, 16)];
     if (n === 'daylight_detector') return [B(0, 0, 0, 16, 6, 16)];
     if (n === 'stonecutter') return [B(0, 0, 0, 16, 9, 16)];
+    if (n.endsWith('_fence_gate') && p.open === 'true') {
+      const start = ['north', 'west'].includes(p.facing) ? 0 : 8;
+      return ['east', 'west'].includes(p.facing)
+        ? [B(start,5,0,start+8,16,2), B(start,5,14,start+8,16,16)]
+        : [B(0,5,start,2,16,start+8), B(14,5,start,16,16,start+8)];
+    }
     if (n.endsWith('_fence_gate')) return (p.facing === 'east' || p.facing === 'west') ? [B(7, 5, 0, 9, 16, 16)] : [B(0, 5, 7, 16, 16, 9)];
     if (n.endsWith('_fence')) return { connect: 'fence', post: B(6, 0, 6, 10, 16, 10), pmin: 6 / 16, pmax: 10 / 16, arms: [[7 / 16, 9 / 16, 6 / 16, 9 / 16], [7 / 16, 9 / 16, 12 / 16, 15 / 16]] };
     if (n.endsWith('_wall') && !n.includes('torch')) return { connect: 'wall', post: B(4, 0, 4, 12, 16, 12), pmin: 4 / 16, pmax: 12 / 16, arms: [[5 / 16, 11 / 16, 0, 14 / 16]], tallArms: [[5 / 16, 11 / 16, 0, 1]] };
@@ -241,5 +247,15 @@ const Blocks = (() => {
     };
   }
 
-  return { makeType };
+  function canToggle(t) {
+    return t && /_(door|fence_gate|trapdoor)$/.test(t.name) && !/^iron_(door|trapdoor)$/.test(t.name);
+  }
+
+  function toggle(t) {
+    const props = { ...t.props, open: t.props.open === 'true' ? 'false' : 'true' };
+    const state = Object.keys(props).sort().map(k => k + '=' + props[k]).join(',');
+    return { ...t, props, display: t.id + '[' + state + ']', boxes: shapeOf(t.name, props) };
+  }
+
+  return { makeType, canToggle, toggle };
 })();

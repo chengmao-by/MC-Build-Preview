@@ -65,3 +65,51 @@ for (const degrees of [45,75,110]) {
   assert(Math.abs(360/Math.PI*Math.atan(1/v._matrices()[5])-degrees)<.001);
 }
 console.log('Walk and FOV tests passed');
+{
+  const {run,w} = scene();
+  w.view._keys.add('control');
+  assert(Math.abs(run(60,1)[2] - .5 - 5.61) < .001);
+}
+{
+  const {run,w,put} = scene();
+  put(1,2,'stone_slab',{type:'top'});
+  assert(run(30,1)[2] < 1.71);
+  run(40,1,false,true);
+  assert(w.crouched && w.pos[2] > 2.4 && w.view.eye[1] < 1.3);
+  run(2);
+  assert(w.crouched);
+  run(60,1);
+  assert(!w.crouched && w.pos[2] > 4);
+}
+{
+  const {run,w,put} = scene();
+  put(0,0);
+  w.pos[1] = 1;
+  run(90,1,false,true);
+  assert(w.pos[2] < 1.31 && w.pos[1] > .99);
+  run(40,1);
+  assert(w.pos[1] < .001);
+}
+for (const name of ['oak_door','oak_fence_gate','oak_trapdoor']) {
+  const {put,w,run} = scene();
+  const v = Object.assign(w.view,{fly:true, walker:w, doors:new Map(), request(){}, _rebuild(){}});
+  const door = name === 'oak_door';
+  put(0,2,name,{half:'lower',facing:'south',open:'false'});
+  if (door) put(1,2,name,{half:'upper',facing:'south',open:'false'});
+  const hit = {x:1,y:door ? 1 : 0,z:2};
+  if (name !== 'oak_trapdoor') assert(run(30,1)[2] < 2.2);
+  else assert(w.blocked([1.5,0,2.5]));
+  v.toggleDoor(hit);
+  assert.equal(v.doors.size,door ? 2 : 1);
+  assert(!w.blocked([1.5,0,2.5]));
+  assert.equal(v.model.types[0].props.open,'false');
+  w.pos = [1.5,0,door ? 2.1 : 2.5];
+  w.sync();
+  v.toggleDoor(hit);
+  assert(v.doors.size > 0);
+  w.pos = [1.5,0,3.7];
+  w.sync();
+  v.toggleDoor(hit);
+  assert.equal(v.doors.size,0);
+}
+console.log('Sprint, crouch and door tests passed');

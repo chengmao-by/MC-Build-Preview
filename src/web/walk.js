@@ -21,17 +21,19 @@ class Walker {
 
   sync() {
     const [x, y, z] = this.pos;
-    this.view.eye = [x, y + 1.62, z];
+    this.view.eye = [x, y + (this.crouched ? 1.27 : 1.62), z];
   }
 
   // 仅查询玩家包围盒覆盖的格子。围墙碰撞可延伸到上一格。
   blocked([x, y, z], climbing = false) {
     if (!climbing && y < 0) return true;
+    const top = y + (this.crouched ? 1.5 : 1.8) - 1e-5;
     const { W, H, D, grid, types } = this.view.model;
-    for (let j = Math.max(0, Math.floor(y) - 1); j < H && j < y + 1.8; j++)
+    for (let j = Math.max(0, Math.floor(y) - 1); j < H && j < top; j++)
       for (let k = Math.max(0, Math.floor(z - .3)); k < D && k < z + .3; k++)
         for (let i = Math.max(0, Math.floor(x - .3)); i < W && i < x + .3; i++) {
-          const t = types[grid[i + W * (k + D * j)] - 1];
+          const idx = i + W * (k + D * j);
+          const t = this.view.doors?.get(idx) || types[grid[idx] - 1];
           if (!t) continue;
           const n = t.name;
           if (/^(ladder|vine|scaffolding|(?:twisting|weeping|cave)_vines(?:_plant)?)$/.test(n)) {
@@ -47,7 +49,7 @@ class Walker {
           const fence = /_(wall|fence|fence_gate)$/.test(n);
           for (const [a,b,c,d,e,f] of t.boxes || this.view._connect(t,i,j,k)) {
             if (x + .3 > i+a && x - .3 < i+d && z + .3 > k+c && z - .3 < k+f &&
-                y + 1.8 > j+b && y < j+(fence ? 1.5 : e)) return true;
+                top > j+b && y < j+(fence ? 1.5 : e)) return true;
           }
         }
     return false;
@@ -72,6 +74,12 @@ class Walker {
 
   horizontal(axis, delta) {
     const p = this.pos, dest = p[axis] + delta;
+    if (this.crouched && this.grounded && delta) {
+      const below = p.slice();
+      below[axis] = dest;
+      below[1] -= .6;
+      if (!this.blocked(below)) return;
+    }
     if (!this.move(axis, delta) || !this.grounded) return;
     // 先检测头顶净空，再尝试跨上半砖或楼梯。
     const base = p[1], edge = p[axis];
@@ -84,7 +92,11 @@ class Walker {
   advance(dt, forward, side, jump, down) {
     const yaw = this.view.flyYaw, s = Math.sin(yaw), c = Math.cos(yaw);
     const count = Math.max(1, Math.ceil(dt * 120)), h = dt / count;
-    const dist = 4.32 * h / Math.max(1, Math.hypot(forward, side));
+    this.crouched = down;
+    if (!down && this.blocked(this.pos)) this.crouched = true;
+    const sprint = forward > 0 && this.view._keys.has('control');
+    const speed = this.crouched ? 1.3 : sprint ? 5.61 : 4.32;
+    const dist = speed * h / Math.max(1, Math.hypot(forward, side));
     for (let i = 0; i < count; i++) {
       const climb = this.blocked(this.pos, true);
       if (climb) this.vy = down ? -2.5 : jump || forward > 0 ? 3 : 0;
@@ -95,6 +107,10 @@ class Walker {
       if (hit) this.vy = 0;
       this.horizontal(0, (s * forward - c * side) * dist);
       this.horizontal(2, (c * forward + s * side) * dist);
+    }
+    if (!down && this.crouched) {
+      this.crouched = false;
+      this.crouched = this.blocked(this.pos);
     }
     this.sync();
     return this.view._keys.size > 0 || (!this.grounded && (this.vy !== 0 || !this.blocked(this.pos, true)));

@@ -448,6 +448,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     }
 
     setModel(m, reframe) {
+      this.doors = new Map();
       this.model = m; this.hover = null;
       this.radius = 0.5 * Math.hypot(m.W, m.H, m.D);
       this.shadowDirty = true;
@@ -576,7 +577,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
           }
           continue;
         }
-        const t = types[grid[i] - 1];
+        const t = this.doors.get(i) || types[grid[i] - 1];
         const elems = this.hasAtlas && this.atlasElems ? this.atlasElems[t.display] : null;
         if (elems && elems.length) {
           for (const el of elems) {
@@ -787,6 +788,41 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       if (moving) this.request();
     }
 
+    toggleDoor(hit) {
+      if (!hit || !this.fly || this.explode) return;
+      const { x, y, z } = hit;
+      const { W, D, grid, types } = this.model;
+      const idx = x + W * (z + D * y);
+      const original = i => types[grid[i] - 1];
+      const at = i => this.doors.get(i) || original(i);
+      const t = at(idx);
+      if (!Blocks.canToggle(t)) return;
+      if (Math.hypot(x+.5-this.eye[0], y+.5-this.eye[1], z+.5-this.eye[2]) > 5) {
+        this.onNotice?.('请靠近门再操作');
+        return;
+      }
+      const indices = [idx];
+      if (t.name.endsWith('_door')) {
+        const other = idx + (t.props.half === 'upper' ? -1 : 1) * W * D;
+        const mate = at(other);
+        if (mate?.name === t.name && mate.props.half !== t.props.half) indices.push(other);
+      }
+      const before = new Map(this.doors);
+      const opening = t.props.open !== 'true';
+      for (const i of indices) {
+        if ((original(i).props.open === 'true') === opening) this.doors.delete(i);
+        else this.doors.set(i, Blocks.toggle(original(i)));
+      }
+      if (this.walker?.blocked(this.walker.pos)) {
+        this.doors = before;
+        this.onNotice?.('门被身体挡住了，请退后一步');
+        return;
+      }
+      this._rebuild();
+      this.onHover?.(hit);
+      this.request();
+    }
+
     _pick(cx, cy) {
       const m = this.model, vis = this.vis; if (!m || !vis || !this.vp) return null;
       const rect = this.canvas.getBoundingClientRect();
@@ -854,7 +890,9 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         this.request();
       });
       const end = e => {
-        const wasClick = drag && drag.btn === 0 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5;
+        const click = e.type === 'pointerup' && drag && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5;
+        const wasClick = click && drag.btn === 0;
+        if (click && drag.btn === 2 && this.fly) this.toggleDoor(this._pick(e.clientX, e.clientY));
         drag = null; c.classList.remove('dragging');
         try { c.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
         if (wasClick && this.measureMode) {
@@ -882,20 +920,20 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         this.request();
       }, { passive: false });
       c.addEventListener('dblclick', () => this.frame());
-      const MOVE_KEYS = new Set(['w', 'a', 's', 'd', ' ', 'shift']);
+      const MOVE_KEYS = new Set(['w', 'a', 's', 'd', ' ', 'shift', 'control']);
       window.addEventListener('keydown', e => {
-        if (e.ctrlKey || e.altKey || e.metaKey || !this.fly) return;
+        if ((!this.walker && e.ctrlKey) || e.altKey || e.metaKey || !this.fly) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
         const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
         if (!MOVE_KEYS.has(k)) return;
-        if (k === ' ') e.preventDefault();
+        if (k === ' ' || e.ctrlKey) e.preventDefault();
         if (!this._keys.has(k)) { this._keys.add(k); this.request(); }
       });
       window.addEventListener('keyup', e => {
         const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
-        this._keys.delete(k);
+        if (this._keys.delete(k)) this.request();
       });
-      window.addEventListener('blur', () => { this._keys.clear(); });
+      window.addEventListener('blur', () => { this._keys.clear(); this.request(); });
     }
   }
 
