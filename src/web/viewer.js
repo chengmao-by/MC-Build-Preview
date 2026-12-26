@@ -381,6 +381,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       this.shadowDirty = true;
 
       this.fov = 40 * Math.PI / 180; this.yaw = VIEWS.iso[0]; this.pitch = VIEWS.iso[1]; this.dist = 30; this.target = [0, 0, 0]; this.radius = 10;
+      this.flyFov = 75 * Math.PI / 180;
       this.fly = false; this.eye = [0, 10, 30]; this.flyYaw = 0; this.flyPitch = -0.3; this.flySpeed = 12;
       this.ortho = false; this.showGrid = true; this.explode = 0; this.measureMode = false; this.measurePts = [];
       this.model = null; this.vis = null; this.region = null; this.hover = null; this.onHover = null; this.onMeasure = null;
@@ -416,6 +417,9 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
 
     setFly(on) {
       on = !!on;
+      this.walker = null;
+      this._keys.clear(); this._lastT = 0;
+      this.request();
       if (this.fly === on) return;
       if (on) {
         const cp = Math.cos(this.pitch);
@@ -441,8 +445,6 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         this.pitch = Math.max(-1.5697, Math.min(1.5697, Math.asin(-fy)));
       }
       this.fly = on;
-      this._keys.clear();
-      this.request();
     }
 
     setModel(m, reframe) {
@@ -699,7 +701,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
         const ctr = [this.eye[0] + cp * Math.sin(this.flyYaw), this.eye[1] + Math.sin(this.flyPitch), this.eye[2] + cp * Math.cos(this.flyYaw)];
         this.view = lookAt(this.eye, ctr, [0, 1, 0]);
         const far = this.radius * 6 + 300;
-        const proj = persp(this.fov, asp, 0.08, far);
+        const proj = persp(this.flyFov, asp, 0.08, far);
         this.vp = mul(proj, this.view);
         return this.vp;
       }
@@ -715,13 +717,18 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
     }
 
     _stepMove(now) {
-      if (!this.model || !this.fly || !this._keys.size) { this._lastT = 0; return false; }
+      if (!this.model || !this.fly || (!this.walker && !this._keys.size)) { this._lastT = 0; return false; }
       const dt = this._lastT ? Math.min(0.05, (now - this._lastT) / 1000) : 0.016;
       this._lastT = now;
       const k = this._keys;
       const fwd = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0);
       const str = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0);
       const up = (k.has(' ') ? 1 : 0) - (k.has('shift') ? 1 : 0);
+      if (this.walker) {
+        const moving = this.walker.advance(dt, fwd, str, k.has(' '), k.has('shift'));
+        if (!moving) this._lastT = 0;
+        return moving;
+      }
       if (!fwd && !str && !up) return false;
       const spd = this.flySpeed * dt;
       // Minecraft 创造模式任意飞行：WASD 沿水平朝向，空格升高，Shift 降低
@@ -867,6 +874,7 @@ precision mediump float; in vec4 vCol; out vec4 o; void main(){ o=vCol; }`;
       c.addEventListener('wheel', e => {
         e.preventDefault();
         if (this.fly) {
+          if (this.walker) return;
           this.flySpeed = Math.max(2, Math.min(60, this.flySpeed * Math.exp(-e.deltaY * 0.001)));
         } else {
           this.dist = Math.max(1, Math.min(4000, this.dist * Math.exp(e.deltaY * 0.0012)));

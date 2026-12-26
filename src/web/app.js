@@ -24,6 +24,7 @@
     if (!keep) { S.axis = 'y'; S.mode = 'all'; S.part = -1; S.layer = 0; S.highlightMat = ''; }
     else S.part = partKey ? m.parts.findIndex(p => (p.id || p.name) === partKey) : -1;
 
+    if (!keep && viewer?.walker) cameraMode('orbit');
     if (viewer) viewer.setModel(m, !keep);
     $('title').textContent = m.name;
     $('title').title = m.description || '';
@@ -159,6 +160,7 @@
 
   function update() {
     const m = S.model; if (!m) return;
+    if (viewer?.walker && (S.mode !== 'all' || S.part >= 0)) cameraMode('orbit');
     const a = AX.indexOf(S.axis), [lo, hi] = range();
     S.layer = Math.min(hi, Math.max(lo, S.layer));
     let s0 = lo, s1 = hi;
@@ -374,7 +376,7 @@
   for (const b of $('segMode').children) b.onclick = () => setMode(b.dataset.v);
   for (const b of $('segAxis').children) b.onclick = () => setAxis(b.dataset.v);
   for (const b of $('segView').children) b.onclick = () => {
-    if ($('optFly').checked) { $('optFly').checked = false; $('optFly').onchange({ target: $('optFly') }); }
+    cameraMode('orbit');
     viewer && viewer.setView(b.dataset.v);
   };
   $('layer').oninput = e => { S.layer = +e.target.value; update(); };
@@ -383,6 +385,7 @@
   $('explode').oninput = e => {
     const v = +e.target.value;
     $('explodeVal').textContent = v.toFixed(1) + '×';
+    if (v && viewer?.walker) cameraMode('orbit');
     if (viewer) viewer.setExplode(v);
   };
   $('matSearch').oninput = e => { S.matQuery = e.target.value; paintMatList(); };
@@ -396,16 +399,44 @@
     if (viewer) viewer.setMeasureMode(on);
     if (on) toast('测距模式：点击画布上任意两个方块');
   };
-  $('optFly').onchange = e => {
-    const on = e.target.checked;
-    if (viewer) viewer.setFly(on);
-    $('hint').textContent = on
+  function cameraMode(mode) {
+    if (!viewer || !S.model) return;
+    const walk = mode === 'walk', on = mode === 'fly', fromFlight = viewer.fly;
+    if (walk) {
+      $('explode').value = 0;
+      $('explode').oninput({ target: $('explode') });
+      S.mode = 'all'; S.part = -1; update();
+    }
+    viewer.setFly(on || walk);
+    if (walk) viewer.walker = new Walker(viewer, fromFlight);
+    $('optWalk').checked = walk;
+    $('optFly').checked = on;
+    $('hint').textContent = walk
+      ? '步行 · WASD 移动 · 拖动转向 · 空格跳跃 / 攀爬 · Shift 下爬 · F 飞行 · V 退出'
+      : on
       ? '飞行模式：WASD 移动 · 空格升高 · Shift 降低 · 鼠标拖动转向 · 滚轮调速 · F 退出'
       : '左键旋转 · 右键平移 · 滚轮缩放 · F 切换飞行 · ↑↓ 切层';
   };
+  $('optFly').onchange = e => cameraMode(e.target.checked ? 'fly' : 'orbit');
+  $('optWalk').onchange = e => cameraMode(e.target.checked ? 'walk' : 'orbit');
+  const fov = $('fov');
+  try { fov.value = localStorage.getItem('firstPersonFov') || 75; } catch {}
+  fov.oninput = () => {
+    $('fovVal').textContent = fov.value + '°';
+    if (viewer) { viewer.flyFov = Number(fov.value) * Math.PI / 180; viewer.request(); }
+  };
+  fov.onchange = () => {
+    try { localStorage.setItem('firstPersonFov', fov.value); } catch {}
+    fov.blur();
+  };
+  fov.oninput();
+  function frameView() {
+    if (viewer?.walker) cameraMode('orbit');
+    viewer?.frame();
+  }
   $('btnOpen').onclick = $('btnOpen2').onclick = openFile;
   $('btnReload').onclick = reload;
-  $('btnFrame').onclick = () => viewer && viewer.frame();
+  $('btnFrame').onclick = frameView;
   $('btnLib').onclick = () => { $('packPop').classList.add('hidden'); $('libPop').classList.toggle('hidden'); renderLibrary(); };
   $('libClose').onclick = () => $('libPop').classList.add('hidden');
   $('libImport').onclick = () => host ? host.postMessage({ type: 'library_import' }) : toast('请在桌面程序中使用建筑库');
@@ -433,14 +464,15 @@
       case '2': handled(); setMode('upto'); break;
       case '3': handled(); setMode('single'); break;
       case 'g': case 'G': handled(); $('optGhost').click(); break;
-      case 'f': case 'F': handled(); $('optFly').click(); break;
+      case 'v': case 'V': handled(); if (!e.repeat) $('optWalk').click(); break;
+      case 'f': case 'F': handled(); if (!e.repeat) $('optFly').click(); break;
       case 'm': case 'M': handled(); $('optMeasure').click(); break;
-      case 'r': case 'R': handled(); viewer && viewer.frame(); break;
+      case 'r': case 'R': handled(); frameView(); break;
       case 'Escape':
         handled(); hideMessages();
         S.part = -1; S.mode = 'all'; S.highlightMat = '';
         if ($('optMeasure').checked) { $('optMeasure').checked = false; viewer && viewer.setMeasureMode(false); }
-        update(); viewer && viewer.frame(); break;
+        update(); frameView(); break;
     }
   });
 

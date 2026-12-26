@@ -50,9 +50,11 @@
       <label><input type="checkbox" id="optOrtho"><span>正交</span></label>
       <label title="轻量级光影（体素AO + 太阳软阴影 + 冷暖天光，低开销）"><input type="checkbox" id="optShader"><span>光影</span></label>
       <label title="自由飞行模式 (F)：WASD 移动，空格升高，Shift 降低"><input type="checkbox" id="optFly"><span>飞行</span></label>
+      <label title="步行 (V)：空格跳跃或攀爬，Shift 下爬"><input type="checkbox" id="optWalk"><span>步行</span></label>
       <label title="两点测距 (M)：点击两个方块测量跨度与空隙"><input type="checkbox" id="optMeasure"><span>测距</span></label>
     </div>
-    <div class="seg" id="segView"><button data-v="iso">等轴</button><button data-v="top">顶</button><button data-v="front">前</button><button data-v="side">侧</button></div>
+    <label class="explode-row" title="飞行和步行的垂直视野"><span>第一人称 FOV</span><input type="range" id="fov" min="45" max="110" value="75"><output id="fovVal">75°</output></label>
+    <div style="margin-top:10px" class="seg" id="segView"><button data-v="iso">等轴</button><button data-v="top">顶</button><button data-v="front">前</button><button data-v="side">侧</button></div>
   </section>
 </aside>
 
@@ -124,6 +126,7 @@
 <script src="zh.js"></script>
 <script src="blocks.js"></script>
 <script src="loader.js"></script>
+<script src="walk.js"></script>
 <script src="viewer.js"></script>
 <script src="app.js"></script>
 </body>
